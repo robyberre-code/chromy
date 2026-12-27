@@ -30,6 +30,7 @@ fetch_chromium() {
     rm -rf $SCRIPT_DIR/vanadium/patches/*component-updates.patch
     rm -rf $SCRIPT_DIR/vanadium/patches/*{pdf,PDF,for-content-public,toolbar-button,configs-from-config-app,config-app-parsing,new-tab-card,predictive-back}*.patch
     # rm -rf $SCRIPT_DIR/vanadium/patches/*crashpad*.patch
+    python3 $SCRIPT_DIR/chromy/brand.py $SCRIPT_DIR/vanadium/patches || exit 1
     replace "$SCRIPT_DIR/vanadium/patches" "VANADIUM" "TITANIUM"
     replace "$SCRIPT_DIR/vanadium/patches" "Vanadium" "Titanium"
     replace "$SCRIPT_DIR/vanadium/patches" "vanadium" "titanium"

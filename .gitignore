@@ -7,3 +7,10 @@ keys/
 
 *.aab
 *.apk
+
+state/
+release/
+changes.now
+__pycache__/
+*.jks
+*.p12

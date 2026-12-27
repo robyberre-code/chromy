@@ -1,0 +1,107 @@
+# A full build does not fit in the 6 hours of a free job. Each run compiles for as long as
+# it can, saves the build state and starts the next run, until the APK is ready.
+name: build
+run-name: build ${{ inputs.cpu }}, hop ${{ inputs.hop }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      cpu:
+        description: Architecture (x64 is for the emulator)
+        type: choice
+        options: [arm64, x64]
+        default: arm64
+      resume_run:
+        description: Run whose saved state to continue from (empty = from scratch)
+        type: string
+        default: ''
+      sha:
+        description: Commit to build (empty = latest)
+        type: string
+        default: ''
+      hop:
+        description: Hop number, set by the chain
+        type: string
+        default: '1'
+
+permissions:
+  contents: read
+  actions: write # start the next hop
+
+concurrency:
+  group: build-${{ inputs.cpu }}
+  cancel-in-progress: false
+
+env:
+  CPU: ${{ inputs.cpu }}
+  HOP: ${{ inputs.hop }}
+  RESUME_RUN: ${{ inputs.resume_run }}
+  GH_TOKEN: ${{ github.token }}
+  MAX_HOPS: 10
+
+jobs:
+  hop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    steps:
+      - run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha }}
+          submodules: true
+          persist-credentials: false
+      - run: ./chromy.sh runner
+      - name: Fetch and patch Chromium
+        run: ./chromy.sh prepare
+      - name: Restore the build state
+        if: inputs.resume_run != ''
+        run: |
+          gh run download "$RESUME_RUN" -R "$GITHUB_REPOSITORY" -n "state-$CPU" -D state
+          ./chromy.sh unpack "$CPU"
+      - name: Generate build files
+        run: ./chromy.sh gen "$CPU"
+      - name: Compile
+        id: compile
+        run: |
+          minutes=$((320 - ($(date +%s) - STARTED) / 60))
+          rc=0
+          ./chromy.sh compile "$CPU" "$minutes" chrome_public_apk || rc=$?
+          df -h / | tail -1
+          case $rc in
+            0) echo "done=true" >> "$GITHUB_OUTPUT" ;;
+            124) echo "done=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit $rc ;;
+          esac
+      - name: Sign
+        if: steps.compile.outputs.done == 'true'
+        env:
+          LOCAL_TEST_JKS: ${{ secrets.LOCAL_TEST_JKS }}
+          STORE_TEST_JKS: ${{ secrets.STORE_TEST_JKS }}
+        run: ./chromy.sh sign "$CPU"
+      - uses: actions/upload-artifact@v7
+        if: steps.compile.outputs.done == 'true'
+        with:
+          name: apk-${{ inputs.cpu }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+      # also after a failure or a finished build: a fix can continue from here
+      - name: Save the build state
+        id: pack
+        if: always() && steps.compile.conclusion != 'skipped' && steps.compile.conclusion != 'cancelled'
+        run: ./chromy.sh pack "$CPU"
+      - uses: actions/upload-artifact@v7
+        id: state
+        if: always() && steps.pack.conclusion == 'success'
+        with:
+          name: state-${{ inputs.cpu }}
+          path: state/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Start the next hop
+        if: steps.compile.outputs.done == 'false'
+        run: |
+          [ "$HOP" -lt "$MAX_HOPS" ] || { echo "::error::still not finished after $HOP hops"; exit 1; }
+          gh workflow run build-hop.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f cpu="$CPU" -f resume_run="$GITHUB_RUN_ID" -f hop=$((HOP + 1)) -f sha="$(git rev-parse HEAD)"

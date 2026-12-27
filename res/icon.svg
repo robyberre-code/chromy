@@ -4,13 +4,11 @@
   </defs>
   <g transform="translate(256 256) scale(1) translate(-256 -256)">
     <g clip-path="url(#disc)">
-      <rect x="-500" y="-500" width="1512" height="1512" fill="#1c1c31"/>
+      <rect x="-500" y="-500" width="1512" height="1512" fill="#0b3b3c"/>
     </g>
     <g id="motif">
-      <ellipse cx="256" cy="256" rx="156" ry="78" fill="none" stroke="#50507a" stroke-width="12" transform="rotate(-30 256 256)"/>
-      <circle cx="256" cy="256" r="94.5" fill="#23233b" stroke="#ffffff" stroke-width="19"/>
-      <circle cx="391" cy="178" r="36" fill="#9393bf"/>
-      <circle cx="121" cy="334" r="36" fill="#9393bf"/>
+      <path d="M347.9 178.9A120 120 0 1 0 347.9 333.1" fill="none" stroke="#ffffff" stroke-width="48" stroke-linecap="round"/>
+      <circle cx="360" cy="256" r="28" fill="#ffb020"/>
     </g>
   </g>
 </svg>

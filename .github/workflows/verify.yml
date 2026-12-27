@@ -1,0 +1,50 @@
+# Cheap checks before spending hours on a build: scripts, patches, gn and the Java code.
+name: verify
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'fastlane/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+          persist-credentials: false
+      - run: bash -n chromy.sh common.sh patch.sh
+      - run: shellcheck -S warning -e SC1091,SC2154 chromy.sh
+      - run: python3 chromy/test_brand.py
+
+  chromium:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: gn x64, cpu: x64, targets: '' }
+          - { name: java, cpu: arm64, targets: 'chrome/android:chrome_java' }
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+          persist-credentials: false
+      - run: ./chromy.sh runner
+      - run: ./chromy.sh prepare
+      - run: ./chromy.sh gen ${{ matrix.cpu }}
+      - if: matrix.targets != ''
+        run: ./chromy.sh compile ${{ matrix.cpu }} 300 ${{ matrix.targets }}
