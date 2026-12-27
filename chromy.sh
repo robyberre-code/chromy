@@ -28,6 +28,8 @@ load() {
     export PATH="$SCRIPT_DIR/depot_tools:$PATH"
 }
 
+release() { echo "Chromium $VERSION, Vanadium $(git -C vanadium rev-parse HEAD)"; }
+
 runner() {
     sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
     sudo fallocate -l 16G /chromy.swap
@@ -69,11 +71,12 @@ prepare() {
     done
 }
 
-# hash of every source file that differs from the upstream release
+# hash of every source file that differs from the upstream release; patched submodules (v8...)
+# only change together with Vanadium, and a state is never reused across Vanadium versions
 changes() (
     cd "$SRC"
-    { git diff --name-only --diff-filter=d "chromium_$VERSION"; git ls-files -o --exclude-standard; } |
-        sort -u | tr '\n' '\0' | xargs -0 sha1sum | sort
+    { git diff --name-only --diff-filter=d --ignore-submodules=all "chromium_$VERSION"; git ls-files -o --exclude-standard; } |
+        grep -v '/$' | sort -u | tr '\n' '\0' | xargs -0 -r sha1sum | sort
 )
 
 gen() {
@@ -123,14 +126,14 @@ pack() {
     mkdir -p "$STATE"
     cp changes.now "$STATE/changes"
     git rev-parse HEAD > "$STATE/commit"
-    echo "$VERSION" > "$STATE/version"
+    release > "$STATE/version"
     tar -C "$SRC/out" -cf - "$1" | zstd -T0 -3 -q | split -b 3900m - "$STATE/part-"
     du -sh "$STATE"
 }
 
 unpack() {
     load
-    [ "$(cat "$STATE/version")" = "$VERSION" ] || die "the saved state is for Chromium $(cat "$STATE/version"), not $VERSION"
+    [ "$(cat "$STATE/version")" = "$(release)" ] || die "the saved state is for $(cat "$STATE/version"), not $(release)"
     mkdir -p "$SRC/out"
     cat "$STATE"/part-* | zstd -d -q | tar -C "$SRC/out" -xf -
     rm -f "$STATE"/part-*
