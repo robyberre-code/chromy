@@ -1,3 +1,4 @@
+# Changed for Chromy on 2026-12-30: the bundled extension comes from companion/.
 solutions = [
   {
     'name': 'src',
@@ -41,8 +42,8 @@ hooks = [
     'action': ['python3',
               '../extensions/bundle.py',
               '../extensions/dist',
-              'titanium',
-              'https://github.com/jqssun/android-titanium-extension/releases/latest/download/titanium.crx']
+              'chromy',
+              '../companion/chromy.crx']  # Chromy: packed from companion/src, not downloaded
   },
 ]
 target_os = ['android']

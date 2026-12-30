@@ -1,3 +1,4 @@
+# Changed for Chromy on 2026-12-30: accepts a local file.
 import json
 import os
 import shutil
@@ -27,7 +28,10 @@ if not os.path.exists(build_path):
 
 crx = f"{name}.crx"
 path = os.path.join(folder, crx)
-urllib.request.urlretrieve(url, path)
+if "://" in url:
+    urllib.request.urlretrieve(url, path)
+else:
+    shutil.copyfile(url, path)  # Chromy: a file kept in this repository
 data = open(path, "rb").read()
 header = data[12:12 + struct.unpack("<I", data[8:12])[0]]
 i = 0

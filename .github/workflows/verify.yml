@@ -27,6 +27,8 @@ jobs:
       - run: bash -n chromy.sh common.sh patch.sh
       - run: shellcheck -S warning -e SC1091,SC2154 chromy.sh
       - run: python3 chromy/test_brand.py
+      - run: python3 -m py_compile chromy/logo.py chromy/patch.py chromy/retranslate.py companion/pack.py extensions/bundle.py
+      - run: python3 companion/pack.py check
 
   chromium:
     strategy:

@@ -1,3 +1,4 @@
+# Changed for Chromy on 2026-12-27: brand.py renames the product.
 export SCRIPT_DIR=$(realpath $(dirname $0))
 export VERSION=$(git -C vanadium describe --tags | grep -m1 -o '^[0-9]\+\(\.[0-9]\+\)\{3\}')
 export CHROMIUM_SOURCE=https://chromium.googlesource.com/chromium/src.git # https://github.com/chromium/chromium.git

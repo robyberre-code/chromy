@@ -1,3 +1,4 @@
+# Changed for Chromy on 2026-12-27: package name.
 chrome_public_manifest_package = "app.chromy.android"
 is_desktop_android = true
 target_os = "android"

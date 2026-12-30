@@ -1,0 +1,66 @@
+{
+  "manifest_version": 3,
+  "name": "Chromy Companion",
+  "version": "0.1.1",
+  "description": "Part of Chromy. Installs extensions from the Opera and Edge add-on stores and can pass downloads to an external download manager.",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "permissions": [
+    "downloads",
+    "tabs",
+    "cookies",
+    "contextMenus",
+    "storage",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "opera_ua",
+        "enabled": true,
+        "path": "marketplaces/opera.json"
+      },
+      {
+        "id": "edge_ua",
+        "enabled": true,
+        "path": "marketplaces/edge.json"
+      }
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://microsoftedge.microsoft.com/addons/*"
+      ],
+      "js": [
+        "common.js",
+        "marketplaces/edge-install.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Chromy Companion",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "incognito": "split"
+}

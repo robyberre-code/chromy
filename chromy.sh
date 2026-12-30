@@ -5,7 +5,7 @@
 #   ./chromy.sh gen <cpu>                      write args.gn, run gn, settle timestamps
 #   ./chromy.sh compile <cpu> <min> <target..> build for at most <min> minutes (exit 124: time is up)
 #   ./chromy.sh pack <cpu> | unpack <cpu>      save or restore the build state in ./state
-#   ./chromy.sh sign <cpu>                     sign the APK into ./release
+#   ./chromy.sh apk <cpu>                      copy the built APK, still unsigned, into ./release
 set -eo pipefail
 
 EPOCH=1577836800 # one fixed date for all sources, so ninja sees the same tree on every runner
@@ -69,6 +69,8 @@ prepare() {
         [ -e "$patch" ] || continue
         git apply --whitespace=nowarn "$patch" || die "$(basename "$patch") does not apply"
     done
+    python3 "$SCRIPT_DIR/chromy/patch.py" "$SRC"
+    python3 "$SCRIPT_DIR/chromy/retranslate.py" "$SRC" "chromium_$VERSION"
 }
 
 # hash of every source file that differs from the upstream release; patched submodules (v8...)
@@ -139,17 +141,17 @@ unpack() {
     rm -f "$STATE"/part-*
 }
 
-sign() {
-    local cpu=$1 apk
+# The build signs with Chromium's public test key. The real key is used by the workflow's
+# sign job, on a clean runner that has not run any of the code fetched here.
+apk() {
+    local cpu=$1 name
     load
-    export PATH="$SRC/third_party/jdk/current/bin:$PATH"
-    export ANDROID_HOME=$SRC/third_party/android_sdk/public
-    apk=release/chromy-$(cat chromy/VERSION)-chromium-$VERSION-$cpu.apk
+    name=chromy-$(cat chromy/VERSION)-chromium-$VERSION-$cpu-unsigned.apk
+    rm -rf release
     mkdir -p release
-    set_keys
-    (sign_apk "$SRC/out/$cpu/apks/ChromePublic.apk" "$apk") || { rm -rf keys; die "signing failed"; }
-    rm -rf keys "$apk.idsig"
-    sha256sum "$apk" | tee "$apk.sha256"
+    cp "$SRC/out/$cpu/apks/ChromePublic.apk" "release/$name"
+    git rev-parse HEAD > release/commit
+    (cd release && sha256sum "$name" | tee SHA256)
 }
 
 "$@"

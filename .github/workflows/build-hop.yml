@@ -1,7 +1,11 @@
 # A full build does not fit in the 6 hours of a free job. Each run compiles for as long as
 # it can, saves the build state and starts the next run, until the APK is ready.
+#
+# The signing key never meets the build. The hop job runs code fetched from many places and
+# has no secrets; the sign job runs on a clean runner, only for commits on main, and only
+# after the owner approves it in the "release" environment.
 name: build
-run-name: build ${{ inputs.cpu }}, hop ${{ inputs.hop }}
+run-name: ${{ inputs.sign_run != '' && format('sign {0}, run {1}', inputs.cpu, inputs.sign_run) || format('build {0}, hop {1}', inputs.cpu, inputs.hop) }}
 
 on:
   workflow_dispatch:
@@ -23,26 +27,30 @@ on:
         description: Hop number, set by the chain
         type: string
         default: '1'
+      sign_run:
+        description: Do not build, only sign the APK that this run built (empty = build)
+        type: string
+        default: ''
 
-permissions:
-  contents: read
-  actions: write # start the next hop
-
-concurrency:
-  group: build-${{ inputs.cpu }}
-  cancel-in-progress: false
+permissions: {}
 
 env:
   CPU: ${{ inputs.cpu }}
-  HOP: ${{ inputs.hop }}
-  RESUME_RUN: ${{ inputs.resume_run }}
-  GH_TOKEN: ${{ github.token }}
-  MAX_HOPS: 10
 
 jobs:
   hop:
+    if: inputs.sign_run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 358
+    permissions:
+      contents: read
+      actions: read # download the state saved by an earlier run
+    concurrency:
+      group: build-${{ inputs.cpu }}
+      cancel-in-progress: false
+    outputs:
+      done: ${{ steps.compile.outputs.done }}
+      commit: ${{ steps.commit.outputs.sha }}
     steps:
       - run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
@@ -50,14 +58,20 @@ jobs:
           ref: ${{ inputs.sha }}
           submodules: true
           persist-credentials: false
+      - id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - run: ./chromy.sh runner
       - name: Fetch and patch Chromium
         run: ./chromy.sh prepare
+      - name: Download the build state
+        if: inputs.resume_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESUME_RUN: ${{ inputs.resume_run }}
+        run: gh run download "$RESUME_RUN" -R "$GITHUB_REPOSITORY" -n "state-$CPU" -D state
       - name: Restore the build state
         if: inputs.resume_run != ''
-        run: |
-          gh run download "$RESUME_RUN" -R "$GITHUB_REPOSITORY" -n "state-$CPU" -D state
-          ./chromy.sh unpack "$CPU"
+        run: ./chromy.sh unpack "$CPU"
       - name: Generate build files
         run: ./chromy.sh gen "$CPU"
       - name: Compile
@@ -72,16 +86,13 @@ jobs:
             124) echo "done=false" >> "$GITHUB_OUTPUT" ;;
             *) exit $rc ;;
           esac
-      - name: Sign
+      - name: Collect the unsigned APK
         if: steps.compile.outputs.done == 'true'
-        env:
-          LOCAL_TEST_JKS: ${{ secrets.LOCAL_TEST_JKS }}
-          STORE_TEST_JKS: ${{ secrets.STORE_TEST_JKS }}
-        run: ./chromy.sh sign "$CPU"
+        run: ./chromy.sh apk "$CPU"
       - uses: actions/upload-artifact@v7
         if: steps.compile.outputs.done == 'true'
         with:
-          name: apk-${{ inputs.cpu }}
+          name: unsigned-${{ inputs.cpu }}
           path: release/
           if-no-files-found: error
           retention-days: 30
@@ -99,9 +110,107 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 14
+
+  # a job of its own, so that the build never holds a token that can start workflows
+  next:
+    needs: hop
+    if: needs.hop.outputs.done == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # start the next hop
+    steps:
       - name: Start the next hop
-        if: steps.compile.outputs.done == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOP: ${{ inputs.hop }}
+          COMMIT: ${{ needs.hop.outputs.commit }}
+          MAX_HOPS: 10
         run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ && "$HOP" =~ ^[0-9]+$ ]] || { echo "::error::unexpected commit or hop"; exit 1; }
           [ "$HOP" -lt "$MAX_HOPS" ] || { echo "::error::still not finished after $HOP hops"; exit 1; }
           gh workflow run build-hop.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
-            -f cpu="$CPU" -f resume_run="$GITHUB_RUN_ID" -f hop=$((HOP + 1)) -f sha="$(git rev-parse HEAD)"
+            -f cpu="$CPU" -f resume_run="$GITHUB_RUN_ID" -f hop=$((HOP + 1)) -f sha="$COMMIT"
+
+  sign:
+    needs: hop
+    # after the last hop, or alone for a run that has already built its APK
+    if: always() && (needs.hop.outputs.done == 'true' || inputs.sign_run != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release # holds the key: only main, and only after the owner's approval
+    permissions:
+      contents: read
+      actions: read
+    env:
+      # SHA-256 of Chromy's signing certificate: an APK signed by any other key is not published
+      CERTIFICATE: ee6342540f337daec3a5c2f5378482a5480e6f0fbdcb5203bad19d63ec6d7338
+      PACKAGE: app.chromy.android
+    steps:
+      - name: Fetch the unsigned APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.sign_run || github.run_id }}
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          [[ "$RUN" =~ ^[0-9]+$ ]] || fail "unexpected run id"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '.path + " " + .head_branch')
+          [ "$run" = ".github/workflows/build-hop.yml main" ] || fail "run $RUN is not a build on main: $run"
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "unsigned-$CPU" -D in
+          cd in
+          sha256sum -c SHA256
+          commit=$(cat commit)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "unexpected commit"
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$commit...main" --jq .status)
+          case $status in
+            ahead | identical) echo "commit $commit is on main" ;;
+            *) fail "commit $commit is not on main ($status)" ;;
+          esac
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+      - name: Check what is about to be signed
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          apk=$(cd in && ls -- *.apk)
+          [[ "$apk" =~ ^chromy-[0-9A-Za-z.]+-chromium-[0-9.]+-$CPU-unsigned\.apk$ ]] || fail "unexpected file: $apk"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          badging=$("$tools/aapt2" dump badging "in/$apk")
+          case $CPU in arm64) abi=arm64-v8a ;; x64) abi=x86_64 ;; esac
+          grep -q "^package: name='$PACKAGE' " <<< "$badging" || fail "not $PACKAGE"
+          grep -qx "application-label:'Chromy'" <<< "$badging" || fail "the app is not called Chromy"
+          grep -qx "native-code: '$abi'" <<< "$badging" || fail "not built for $abi only"
+          ! grep -qE "application-debuggable|testOnly" <<< "$badging" || fail "debuggable or test-only build"
+          grep -E "^(package|application-label|native-code|minSdkVersion|targetSdkVersion):" <<< "$badging"
+          echo "APK=$apk" >> "$GITHUB_ENV"
+          echo "TOOLS=$tools" >> "$GITHUB_ENV"
+      - name: Sign
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "::error::the release environment has no KEYSTORE secret"; exit 1; }
+          mkdir -p release
+          trap 'rm -f "$RUNNER_TEMP/keystore"' EXIT
+          base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/keystore"
+          "$TOOLS/apksigner" sign --alignment-preserved true --ks "$RUNNER_TEMP/keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "release/${APK%-unsigned.apk}.apk" "in/$APK"
+          rm -f release/*.idsig
+      - name: Check the signature
+        run: |
+          apk=${APK%-unsigned.apk}.apk
+          found=$("$TOOLS/apksigner" verify --print-certs "release/$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [ "$found" = "$CERTIFICATE" ] || { echo "::error::signed by $found, not by Chromy's key"; rm -rf release; exit 1; }
+          (cd release && sha256sum "$apk" | tee "$apk.sha256")
+          {
+            echo "### $apk"
+            echo "- commit: \`$COMMIT\`"
+            echo "- SHA-256: \`$(cut -d' ' -f1 "release/$apk.sha256")\`"
+            echo "- signing certificate: \`$found\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk-${{ inputs.cpu }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 30

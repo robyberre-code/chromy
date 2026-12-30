@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chromy's logo in colour. Replaces Chromium's drawable of the same name. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M0,12a12,12 0 1,0 24,0a12,12 0 1,0 -24,0z"
+      android:fillColor="#0b3b3c"/>
+  <path
+      android:pathData="M17.3,7.55A6.92,6.92 0 1,0 17.3,16.45"
+      android:strokeColor="#ffffff"
+      android:strokeWidth="2.77"
+      android:strokeLineCap="round"/>
+  <path
+      android:pathData="M16.38,12a1.62,1.62 0 1,0 3.24,0a1.62,1.62 0 1,0 -3.24,0z"
+      android:fillColor="#ffb020"/>
+</vector>
