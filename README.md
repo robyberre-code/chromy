@@ -34,4 +34,9 @@ Chromy Companion in `companion/` is [Titanium Extension for Android](https://git
 jqssun (GPL-2.0, commit `d82ca42`), changed on 2026-12-30: new name, description and icons. Files taken from Titanium Browser
 that Chromy has changed say so in their first lines; the full history is in the git log.
 
+The content filter that Chromy inherits from Vanadium ships with [EasyList, EasyPrivacy](https://easylist.to/) and the
+[Adblock Warning Removal List](https://github.com/easylist/antiadblockfilters), unchanged, by The EasyList authors. They are
+used here under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), one of the two licences
+[they are offered under](https://easylist.to/pages/licence.html).
+
 Licensed under [GPL-2.0](LICENSE).
