@@ -22,7 +22,8 @@ def brand(patch: str) -> tuple[str, int]:
             in_hunk = True
         elif visible and in_hunk and "Vanadium" in line:
             count += line.count("Vanadium")
-            line = line.replace("Vanadium", "Chromy")
+            # upstream's rebranding left a stray letter in one translation: "Vanadiumb"
+            line = line.replace("Vanadiumb", "Vanadium").replace("Vanadium", "Chromy")
         out.append(line)
     return "\n".join(out), count
 

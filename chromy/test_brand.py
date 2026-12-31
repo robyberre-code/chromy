@@ -32,7 +32,8 @@ class Brand(unittest.TestCase):
         for name, before, after in self.changed():
             self.assertFalse(HEADER.match(before), f"{name}: {before[:120]}")
             self.assertEqual(before[0], after[0], name)
-            self.assertEqual(before.replace("Vanadium", "Chromy"), after, name)
+            self.assertEqual(before.replace("Vanadiumb", "Vanadium").replace("Vanadium", "Chromy"), after, name)
+            self.assertNotIn("Chromyb", after, name)
 
     def test_leaves_no_visible_vanadium_in_app_strings(self):
         left = [
