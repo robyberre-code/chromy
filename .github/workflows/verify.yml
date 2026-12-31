@@ -30,6 +30,35 @@ jobs:
       - run: python3 -m py_compile chromy/logo.py chromy/patch.py chromy/retranslate.py companion/pack.py extensions/bundle.py
       - run: python3 companion/pack.py check
 
+  signing:
+    # Signs a tiny APK with a throwaway key, the way the sign job of build-hop.yml does, and reads the
+    # signer back: a change in the tools is found here and not after the owner has approved a signing.
+    name: signing tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          set -o pipefail
+          extract='s/^.* certificate SHA-256 digest: //p'
+          grep -qF -- "sed -n '$extract'" .github/workflows/build-hop.yml || { echo "::error::the sign job reads the signer in another way"; exit 1; }
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
+          cd "$RUNNER_TEMP"
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.signing"><uses-sdk android:minSdkVersion="29"/><application android:hasCode="false"/></manifest>' > AndroidManifest.xml
+          "$tools/aapt2" link -o test-unsigned.apk --manifest AndroidManifest.xml -I "$platform/android.jar"
+          export STORE_PASSWORD=throwaway KEY_PASSWORD=throwaway
+          keytool -genkeypair -keystore test.p12 -storetype PKCS12 -alias test -keyalg RSA -keysize 2048 -validity 1 \
+            -dname CN=test -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD"
+          "$tools/apksigner" sign --alignment-preserved true --ks test.p12 --ks-key-alias test \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out test.apk test-unsigned.apk
+          found=$("$tools/apksigner" verify --print-certs test.apk | sed -n "$extract" | sort -u)
+          want=$(keytool -list -v -keystore test.p12 -storepass "$STORE_PASSWORD" | sed -n 's/^.*SHA256: //p' | tr -d : | tr A-F a-f)
+          echo "apksigner: $found"; echo "keytool:   $want"
+          [[ "$found" =~ ^[0-9a-f]{64}$ && "$found" = "$want" ]] || { echo "::error::cannot read the signer back from apksigner"; exit 1; }
+
   chromium:
     strategy:
       fail-fast: false

@@ -198,8 +198,12 @@ jobs:
           rm -f release/*.idsig
       - name: Check the signature
         run: |
+          set -o pipefail
           apk=${APK%-unsigned.apk}.apk
-          found=$("$TOOLS/apksigner" verify --print-certs "release/$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          # apksigner names the signer differently from one release to the next ("Signer #1", "V3.0 Signer:"):
+          # take the certificate of every signer, so the APK passes only if all of them are Chromy's.
+          # verify.yml tries this same expression with a throwaway key.
+          found=$("$TOOLS/apksigner" verify --print-certs "release/$apk" | sed -n 's/^.* certificate SHA-256 digest: //p' | sort -u)
           [ "$found" = "$CERTIFICATE" ] || { echo "::error::signed by $found, not by Chromy's key"; rm -rf release; exit 1; }
           (cd release && sha256sum "$apk" | tee "$apk.sha256")
           {
