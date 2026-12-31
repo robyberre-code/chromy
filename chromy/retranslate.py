@@ -16,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 
-BRAND = re.compile(r"Chromium|Chrome|Vanadium|Titanium|Chromy")
+BRAND = re.compile(r"Google Chrome|Chromium|Chrome|Vanadium|Titanium|Chromy")
 PART = re.compile(r'<part\s+file="([^"]+)"')
 TRANSLATION = re.compile(r'<translation id="(\d+)".*?</translation>\n?', re.S)
 END = "</translationbundle>"

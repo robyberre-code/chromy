@@ -58,6 +58,10 @@ LOGOS = [
     *(f"chrome/app/theme/chromium/product_logo_{size}.png" for size in (16, 24, 48, 64, 128, 256)),
 ]
 
+# the icon of the new tab page and of the internal pages, in the grey that the app then tints
+GREY_MARKS = [f"chrome/browser/ui/android/favicon/java/res/drawable-{density}/chromelogo16.png"
+              for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")]
+
 
 def main(src: pathlib.Path) -> None:
     for name, old, new in EDITS:
@@ -70,13 +74,14 @@ def main(src: pathlib.Path) -> None:
         if not (src / target).is_file():
             sys.exit(f"patch: {target} is gone, {name} has nothing to replace")
         shutil.copyfile(HERE / "res" / name, src / target)
-    for name in LOGOS:
+    for name in LOGOS + GREY_MARKS:
         with Image.open(src / name) as original:
             width, height = original.size
         if width != height:
             sys.exit(f"patch: {name} is {width}x{height}, not square")
-        logo(width).save(src / name)
-    print(f"patch: {len(EDITS)} edits, {len(FILES)} files, {len(LOGOS)} logos")
+        image = logo(width, mono=True, colour="#3c4043") if name in GREY_MARKS else logo(width)
+        image.save(src / name)
+    print(f"patch: {len(EDITS)} edits, {len(FILES)} files, {len(LOGOS) + len(GREY_MARKS)} logos")
 
 
 if __name__ == "__main__":
