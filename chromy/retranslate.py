@@ -55,14 +55,18 @@ def renamed(old_grd: pathlib.Path, new_grd: pathlib.Path):
 def retranslate(xtb: pathlib.Path, ids: dict) -> int:
     text = xtb.read_bytes().decode("utf-8")
     present = {m.group(1): m.group(0) for m in TRANSLATION.finditer(text)}
-    added = "".join(
-        present[old].replace(f'id="{old}"', f'id="{new}"', 1).rstrip("\n") + "\n"
-        for old, new in sorted(ids.items()) if old in present and new not in present)
+    added = {}  # two old messages can become the same new one: a translation must appear only once
+    for old, new in sorted(ids.items()):
+        if old in present and new not in present and new not in added:
+            added[new] = present[old].replace(f'id="{old}"', f'id="{new}"', 1).rstrip("\n") + "\n"
     if added:
         head, end, tail = text.rpartition(END)
         assert end, f"{xtb}: no {END}"
-        xtb.write_bytes((head + added + end + tail).encode("utf-8"))
-    return added.count("<translation ")
+        text = head + "".join(added.values()) + end + tail
+        seen = [m.group(1) for m in TRANSLATION.finditer(text)]
+        assert len(seen) == len(set(seen)), f"{xtb}: a translation would appear twice"
+        xtb.write_bytes(text.encode("utf-8"))
+    return len(added)
 
 
 def run(pairs) -> None:
