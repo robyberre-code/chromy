@@ -12,7 +12,7 @@ import sys
 
 from PIL import Image
 
-from logo import logo
+from logo import logo, wordmark
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = "https://github.com/robyberre-code/chromy"
@@ -61,6 +61,15 @@ LOGOS = [
 # the icon of the new tab page and of the internal pages, in the grey that the app then tints
 GREY_MARKS = [f"chrome/browser/ui/android/favicon/java/res/drawable-{density}/chromelogo16.png"
               for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")]
+GREY_MARKS += [f"chrome/app/theme/default_{scale}_percent/common/favicon_ntp.png" for scale in (100, 200)]
+
+# pictures with the logo and the name, such as the one of chrome://version: file -> colour of the name
+WORDMARKS = {f"{folder}/default_{scale}_percent/chromium/{name}.png": colour
+             for scale in (100, 200)
+             for folder, name, colour in (("components/resources", "product_logo", "#5f6368"),
+                                          ("components/resources", "product_logo_white", "#ffffff"),
+                                          ("chrome/app/theme", "product_logo_name_22", "#3c4043"),
+                                          ("chrome/app/theme", "product_logo_name_22_white", "#ffffff"))}
 
 
 def main(src: pathlib.Path) -> None:
@@ -81,7 +90,13 @@ def main(src: pathlib.Path) -> None:
             sys.exit(f"patch: {name} is {width}x{height}, not square")
         image = logo(width, mono=True, colour="#3c4043") if name in GREY_MARKS else logo(width)
         image.save(src / name)
-    print(f"patch: {len(EDITS)} edits, {len(FILES)} files, {len(LOGOS) + len(GREY_MARKS)} logos")
+    for name, colour in WORDMARKS.items():
+        with Image.open(src / name) as original:
+            width, height = original.size
+        if width < 4 * height:
+            sys.exit(f"patch: {name} is {width}x{height}, too narrow for the name")
+        wordmark(width, height, colour).save(src / name)
+    print(f"patch: {len(EDITS)} edits, {len(FILES)} files, {len(LOGOS) + len(GREY_MARKS)} logos, {len(WORDMARKS)} wordmarks")
 
 
 if __name__ == "__main__":
